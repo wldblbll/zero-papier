@@ -18,7 +18,7 @@ Les documents de ces images, comme ceux des tests, sont fictifs.
 
 ## Les choix
 
-- **Rien ne sort de la maison.** L'OCR est celui de macOS (Vision), la base est un fichier
+- **Rien ne sort de la maison, sauf un document que l'on partage soi-même.** L'OCR est celui de macOS (Vision), la base est un fichier
   SQLite, la page n'est servie que sur le réseau local.
 - **Des règles plutôt qu'un LLM.** Même texte et mêmes réglages, même résultat. Chaque
   décision s'explique et se corrige. Ce qui n'est pas trouvé reste vide, et la fiche est
@@ -35,6 +35,13 @@ La vue Tags les présente comme des dossiers, et chaque tag ajouté affine le r�
 
 Un clic sur une ligne du tableau ouvre le document à côté ; ↑ et ↓ passent au voisin.
 Supprimer efface la fiche, le PDF et le fichier d'origine, après confirmation.
+
+## Hors de la maison
+
+La page n'est pas joignable de l'extérieur. Pour un besoin ponctuel, `./zp partager 12` copie
+un seul PDF dans iCloud Drive, et la copie s'efface au bout d'un jour (`zp web` s'en charge).
+`./zp chercher --json` permet à un autre programme, un bot de messagerie par exemple, de
+proposer la liste sans voir le contenu. `ZERO_PAPIER_PARTAGE` change le dossier.
 
 ## Le parcours d'un document
 

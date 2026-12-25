@@ -1,9 +1,11 @@
 import argparse
 import getpass
+import json
+import re
 import subprocess
 import sys
 
-from . import acces, base, chemins, traitement, web
+from . import acces, base, chemins, partage, traitement, web
 
 
 def main() -> int:
@@ -13,6 +15,8 @@ def main() -> int:
     s.add_parser("sync", help="classer les photos déposées dans depot/")
     c = s.add_parser("chercher", help="chercher dans les documents")
     c.add_argument("mots", nargs="+")
+    c.add_argument("--json", action="store_true", help="numéro, date, type et émetteur, pour un autre programme")
+    s.add_parser("partager", help="copier un PDF dans iCloud Drive pour un jour").add_argument("id", type=int)
     o = s.add_parser("ouvrir", help="ouvrir le PDF d'un document")
     o.add_argument("id", type=int)
     s.add_parser("web", help="page de recherche et de correction").add_argument("--port", type=int, default=web.PORT)
@@ -32,7 +36,11 @@ def main() -> int:
         print(f"{r['nouvelles']} nouvelle(s) photo(s), {r['classees']} classée(s), {r['echecs']} échec(s)")
         return int(bool(r["echecs"]))
     elif a.cmd == "chercher":
-        for d in base.chercher(base.ouvrir(), " ".join(a.mots)):
+        docs = base.chercher(base.ouvrir(), " ".join(a.mots)) if re.search(r"\w", " ".join(a.mots)) else []
+        if a.json:
+            print(json.dumps([{c: d[c] for c in ("id", "date_doc", "type", "emetteur")} for d in docs], ensure_ascii=False))
+            return 0
+        for d in docs:
             print(f"{d['id']:>5}  {d['date_doc'] or '—':10}  {d['emetteur'] or '?':22}  {d['type']:16}  {web.euros(d['montant'])}")
     elif a.cmd == "ouvrir":
         d = base.ouvrir().execute("SELECT pdf FROM documents WHERE id=?", (a.id,)).fetchone()
@@ -40,6 +48,9 @@ def main() -> int:
             print("Document inconnu.", file=sys.stderr)
             return 1
         subprocess.run(["open", str(chemins.DOCUMENTS / d["pdf"])], check=True)
+    elif a.cmd == "partager":
+        with traitement.verrou(attente_s=60):
+            print(partage.partager(base.ouvrir(), a.id))
     elif a.cmd == "web":
         web.servir(a.port)
     elif a.cmd == "etat":

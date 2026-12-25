@@ -11,11 +11,13 @@ import mimetypes
 import re
 import shutil
 import subprocess
+import threading
+import time
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlencode, urlparse
 
-from . import acces, base, chemins, extraction, traitement
+from . import acces, base, chemins, extraction, partage, traitement
 
 PORT = 8765
 ENVOI_MAX = 80 * 1024 * 1024
@@ -703,10 +705,21 @@ def nom_local() -> str:
     return (r.stdout.strip() or "localhost").lower() + (".local" if r.stdout.strip() else "")
 
 
+def _effacer_partages() -> None:
+    while True:
+        try:
+            with traitement.verrou(attente_s=60):
+                partage.purger()
+        except (traitement.DejaEnCours, OSError, ValueError) as err:
+            print(f"Copies iCloud non effacées, nouvel essai plus tard : {type(err).__name__}")
+        time.sleep(15 * 60)
+
+
 def servir(port: int = PORT) -> None:
     serveur = ThreadingHTTPServer(("0.0.0.0", port), Serveur)
     serveur.nom_local = nom_local()
     print(f"Zéro papier : http://{serveur.nom_local}:{port}  (Ctrl-C pour arrêter)")
+    threading.Thread(target=_effacer_partages, daemon=True).start()
     try:
         serveur.serve_forever()
     except KeyboardInterrupt:

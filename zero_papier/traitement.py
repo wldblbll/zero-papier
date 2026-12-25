@@ -12,7 +12,7 @@ import unicodedata
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import base, chemins, extraction
+from . import base, chemins, extraction, partage
 
 ESSAIS_MAX = 3
 ECART_PAGES_MS = 10 * 60 * 1000
@@ -322,6 +322,7 @@ def supprimer(b, ids: list[int]) -> int:
     b.commit()                                 # la base d'abord : jamais de fiche sans fichier
     for f in fichiers:
         f.unlink(missing_ok=True)
+    partage.purger({f.name for f in fichiers})
     return faits
 
 

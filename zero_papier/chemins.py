@@ -12,6 +12,8 @@ DOCUMENTS = RACINE / "documents"      # PDF classés : catégorie/année/
 DEPOT = RACINE / "depot"              # photos déposées à la main sur le Mac
 BASE = RACINE / "base.sqlite"
 CONFIG = RACINE / "config.json"       # empreinte du mot de passe et secret des sessions
+# Copies temporaires, faites à la demande seulement (voir partage.py).
+PARTAGE = Path(os.environ.get("ZERO_PAPIER_PARTAGE", Path.home() / "Library/Mobile Documents/com~apple~CloudDocs/Automations/zero-papier"))
 
 
 def preparer() -> None:
