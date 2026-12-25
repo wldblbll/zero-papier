@@ -32,6 +32,8 @@ def ouvrir() -> sqlite3.Connection:
     b.executescript(SCHEMA)
     if "membre_id" not in {c["name"] for c in b.execute("PRAGMA table_info(documents)")}:
         b.execute("ALTER TABLE documents ADD COLUMN membre_id INTEGER REFERENCES membres(id)")
+    if "pages" not in {c["name"] for c in b.execute("PRAGMA table_info(documents)")}:
+        b.execute("ALTER TABLE documents ADD COLUMN pages INTEGER")   # un PDF reçu en compte plusieurs
     if "corriges" not in {c["name"] for c in b.execute("PRAGMA table_info(documents)")}:
         # Champs changés à la main : la détection n'y touche plus.
         b.execute("ALTER TABLE documents ADD COLUMN corriges TEXT NOT NULL DEFAULT ''")

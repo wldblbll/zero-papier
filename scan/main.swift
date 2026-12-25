@@ -1,13 +1,16 @@
-// zp-scan sortie.pdf photo1 [photo2 ...]
+// zp-scan sortie.pdf fichier1 [fichier2 ...]     photos ou PDF
+// zp-scan --verifier fichier.pdf                 nombre de pages, ou une erreur
 //
 // Pour chaque photo : redresse le document, blanchit le fond, reconnaît le
 // texte, puis écrit un PDF d'une page par photo avec une couche texte
 // invisible (cherchable dans Aperçu). Les lignes reconnues sortent en JSON.
-// Aucun appel réseau.
+// Un PDF garde ses pages telles quelles ; son texte est lu directement, et l'OCR
+// ne sert que pour les pages scannées. Aucun appel réseau.
 import AppKit
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import CoreText
+import PDFKit
 import Vision
 
 struct Ligne: Encodable { let t: String; let x, y, w, h: Double; let c: Float }
@@ -132,37 +135,102 @@ func traiter(_ chemin: String, _ pdf: CGContext) throws -> Page {
     var cadre = CGRect(x: 0, y: 0, width: l * echelle, height: h * echelle)
     pdf.beginPage(mediaBox: &cadre)
     pdf.draw(visuel, in: cadre)
-    pdf.setTextDrawingMode(.invisible)
     var lignes: [Ligne] = []
     for o in obs {
         guard let c = o.topCandidates(1).first else { continue }
         let b = o.boundingBox
         lignes.append(Ligne(t: c.string, x: b.minX, y: 1 - b.maxY, w: b.width, h: b.height, c: c.confidence))
-        let taille = max(b.height * cadre.height * 0.8, 1)
-        let police = CTFontCreateWithName("Helvetica" as CFString, taille, nil)
-        let ligne = CTLineCreateWithAttributedString(NSAttributedString(string: c.string, attributes: [.font: police]))
-        let naturelle = CTLineGetTypographicBounds(ligne, nil, nil, nil)
-        guard naturelle > 0 else { continue }
-        pdf.saveGState()
-        pdf.translateBy(x: b.minX * cadre.width, y: b.minY * cadre.height + taille * 0.2)
-        pdf.scaleBy(x: b.width * cadre.width / naturelle, y: 1)
-        pdf.textPosition = .zero
-        CTLineDraw(ligne, pdf)
-        pdf.restoreGState()
+        poserTexte(c.string, b, cadre, pdf)
     }
     pdf.endPage()
     return Page(recadre: recadre, rotation: quart * 90, largeur: Int(l), hauteur: Int(h), lignes: lignes)
 }
 
+/// Écrit une ligne invisible à sa place, pour que le PDF soit cherchable.
+func poserTexte(_ texte: String, _ b: CGRect, _ cadre: CGRect, _ pdf: CGContext) {
+    let taille = max(b.height * cadre.height * 0.8, 1)
+    let police = CTFontCreateWithName("Helvetica" as CFString, taille, nil)
+    let ligne = CTLineCreateWithAttributedString(NSAttributedString(string: texte, attributes: [.font: police]))
+    let naturelle = CTLineGetTypographicBounds(ligne, nil, nil, nil)
+    guard naturelle > 0 else { return }
+    pdf.saveGState()
+    pdf.setTextDrawingMode(.invisible)
+    pdf.translateBy(x: b.minX * cadre.width, y: b.minY * cadre.height + taille * 0.2)
+    pdf.scaleBy(x: b.width * cadre.width / naturelle, y: 1)
+    pdf.textPosition = .zero
+    CTLineDraw(ligne, pdf)
+    pdf.restoreGState()
+}
+
+let pagesMax = 200
+
+func ouvrirPDF(_ chemin: String) throws -> PDFDocument {
+    guard let d = PDFDocument(url: URL(fileURLWithPath: chemin)) else { throw Echec(description: "PDF illisible ou abîmé") }
+    if d.isLocked { throw Echec(description: "PDF protégé par un mot de passe") }
+    guard d.pageCount > 0 else { throw Echec(description: "PDF sans page") }
+    guard d.pageCount <= pagesMax else { throw Echec(description: "PDF trop long (\(d.pageCount) pages, \(pagesMax) au plus)") }
+    return d
+}
+
+/// Certains PDF ont une couche texte inexploitable (polices sans correspondance).
+func lisible(_ t: String) -> Bool {
+    let utiles = t.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }
+    guard utiles.count >= 30 else { return false }
+    let connus = utiles.filter { $0.value < 0x250 && CharacterSet.alphanumerics.contains($0) || "€.,;:/-–—'’()°%«»\"+*&@_|#!?=•".unicodeScalars.contains($0) }
+    return Double(connus.count) > 0.9 * Double(utiles.count)
+}
+
+func traiterPagePDF(_ page: PDFPage, _ pdf: CGContext) throws -> Page {
+    let vers = page.transform(for: .cropBox)           // rotation et origine comprises
+    let affiche = page.bounds(for: .cropBox).applying(vers)
+    var cadre = CGRect(x: 0, y: 0, width: affiche.width, height: affiche.height)
+    guard cadre.width > 10, cadre.height > 10 else { throw Echec(description: "page de PDF vide") }
+    var lignes: [Ligne] = []
+    var ocr: [(String, CGRect)] = []
+    if lisible(page.string ?? ""), let tout = page.selection(for: page.bounds(for: .cropBox)) {
+        for s in tout.selectionsByLine() {
+            let t = (s.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let b = s.bounds(for: page).applying(vers)
+            guard !t.isEmpty, b.width > 0 else { continue }
+            lignes.append(Ligne(t: t, x: (b.minX - affiche.minX) / cadre.width, y: 1 - (b.maxY - affiche.minY) / cadre.height,
+                                w: b.width / cadre.width, h: b.height / cadre.height, c: 1))
+        }
+    } else {
+        let f = coteMax / max(cadre.width, cadre.height)
+        let vue = page.thumbnail(of: CGSize(width: cadre.width * f, height: cadre.height * f), for: .cropBox)
+        guard let image = vue.cgImage(forProposedRect: nil, context: nil, hints: nil) else { throw Echec(description: "page de PDF illisible") }
+        for o in try lire(image) {
+            guard let c = o.topCandidates(1).first else { continue }
+            let b = o.boundingBox
+            lignes.append(Ligne(t: c.string, x: b.minX, y: 1 - b.maxY, w: b.width, h: b.height, c: c.confidence))
+            ocr.append((c.string, b))
+        }
+    }
+    pdf.beginPage(mediaBox: &cadre)
+    pdf.saveGState()
+    page.draw(with: .cropBox, to: pdf)
+    pdf.restoreGState()
+    for (t, b) in ocr { poserTexte(t, b, cadre, pdf) }
+    pdf.endPage()
+    return Page(recadre: false, rotation: 0, largeur: Int(cadre.width), hauteur: Int(cadre.height), lignes: lignes)
+}
+
 let args = Array(CommandLine.arguments.dropFirst())
 guard args.count >= 2 else {
-    FileHandle.standardError.write(Data("usage : zp-scan sortie.pdf photo [photo ...]\n".utf8)); exit(2)
+    FileHandle.standardError.write(Data("usage : zp-scan sortie.pdf fichier [fichier ...]\n".utf8)); exit(2)
 }
 do {
+    if args[0] == "--verifier" { print(try ouvrirPDF(args[1]).pageCount); exit(0) }
     guard let pdf = CGContext(URL(fileURLWithPath: args[0]) as CFURL, mediaBox: nil, nil)
     else { throw Echec(description: "PDF impossible à créer") }
     var pages: [Page] = []
-    for chemin in args.dropFirst() { try autoreleasepool { pages.append(try traiter(chemin, pdf)) } }
+    for chemin in args.dropFirst() {
+        guard chemin.hasSuffix(".pdf") else { try autoreleasepool { pages.append(try traiter(chemin, pdf)) }; continue }
+        let source = try ouvrirPDF(chemin)
+        for n in 0..<source.pageCount {
+            try autoreleasepool { if let p = source.page(at: n) { pages.append(try traiterPagePDF(p, pdf)) } }
+        }
+    }
     pdf.closePDF()
     FileHandle.standardOutput.write(try JSONEncoder().encode(pages))
 } catch {

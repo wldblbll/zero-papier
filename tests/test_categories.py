@@ -78,3 +78,11 @@ class Categories(unittest.TestCase):
         self.assertEqual(t.appliquer(self.b, {i: {"type", "date_doc", "texte"}}), 1)
         d = self.b.execute("SELECT * FROM documents WHERE id=?", (i,)).fetchone()
         self.assertEqual((d["type"], d["date_doc"], d["categorie"]), ("Bulletin de paie", "2026-04-05", "Autre"))
+
+    @unittest.skipUnless(chemins.SCAN.exists(), "bin/zp-scan non compilé")
+    def test_pdf_abime_refuse(self):
+        with self.assertRaisesRegex(ValueError, "^PDF illisible ou abîmé.$"):
+            t.recevoir(self.b, "x", b"%PDF-1.4 casse", 0)
+        self.assertEqual(list(chemins.ORIGINAUX.iterdir()), [])
+        with self.assertRaisesRegex(ValueError, "Format inconnu"):
+            t.recevoir(self.b, "y", b"bonjour", 0)

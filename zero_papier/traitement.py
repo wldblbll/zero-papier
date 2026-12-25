@@ -17,7 +17,7 @@ from . import base, chemins, extraction
 ESSAIS_MAX = 3
 ECART_PAGES_MS = 10 * 60 * 1000
 LOT_ABANDONNE_MS = 60 * 60 * 1000
-SUFFIXES = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".tif", ".tiff", ".webp"}
+SUFFIXES = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".tif", ".tiff", ".webp", ".pdf"}
 CHAMPS = ("type", "emetteur", "categorie", "date_doc", "montant", "reference", "membre_id", "a_verifier")
 
 
@@ -53,7 +53,9 @@ def _suffixe(contenu: bytes) -> str:
         return ".webp"
     if contenu[:4] in (b"II*\0", b"MM\0*"):
         return ".tif"
-    raise ValueError("format d'image inconnu")
+    if b"%PDF-" in contenu[:1024]:
+        return ".pdf"
+    raise ValueError("Format inconnu : il faut une photo ou un PDF.")
 
 
 def recevoir(b, ident: str, contenu: bytes, prise_le: int, lot: str | None = None) -> bool:
@@ -69,6 +71,12 @@ def recevoir(b, ident: str, contenu: bytes, prise_le: int, lot: str | None = Non
         f.write(contenu)
         f.flush()
         os.fsync(f.fileno())
+    if cible.suffix == ".pdf":
+        # Refuser tout de suite un PDF protégé ou abîmé, plutôt qu'échouer au classement.
+        r = subprocess.run([str(chemins.SCAN), "--verifier", str(temporaire)], capture_output=True, text=True, timeout=60)
+        if r.returncode:
+            temporaire.unlink()
+            raise ValueError(r.stderr.strip().split("zp-scan : ")[-1] + ".")
     temporaire.replace(cible)
     # Un lot reste « en cours » tant que toutes ses pages ne sont pas arrivées.
     b.execute("INSERT INTO photos(id, sha, fichier, prise_le, lot, statut) VALUES(?,?,?,?,?,?)",
@@ -131,7 +139,7 @@ def numeriser(photos: list, sortie: Path) -> list[dict]:
     if not chemins.SCAN.exists():
         raise RuntimeError("bin/zp-scan manque : lancer ./construire.sh")
     r = subprocess.run([str(chemins.SCAN), str(sortie), *(str(chemins.ORIGINAUX / p["fichier"]) for p in photos)],
-                       capture_output=True, timeout=120 * len(photos))
+                       capture_output=True, timeout=max(600, 120 * len(photos)))
     if r.returncode:
         raise RuntimeError(r.stderr.decode("utf-8", "replace").strip()[-300:] or "zp-scan a échoué")
     return json.loads(r.stdout)
@@ -233,6 +241,7 @@ def construire(b, photos: list, doc_id: int | None = None) -> int:
                 b.execute(f"UPDATE documents SET {','.join(c + '=?' for c in CHAMPS)} WHERE id=?",
                           (*(fiche[c] for c in CHAMPS), doc_id))
             b.execute("UPDATE documents SET texte=? WHERE id=?", (texte, doc_id))
+        b.execute("UPDATE documents SET pages=? WHERE id=?", (len(pages), doc_id))
         for n, p in enumerate(photos, 1):
             b.execute("UPDATE photos SET statut='classee', erreur=NULL, doc_id=?, page=? WHERE id=?", (doc_id, n, p["id"]))
         ranger(b, doc_id, temporaire)
@@ -255,7 +264,7 @@ def _suite_de(b, photo, doc_id: int) -> int | None:
     n = extraction.numero_page(d["texte"] or "")
     if not n or n[0] < 2:
         return None
-    for c in b.execute("SELECT d.*, max(p.prise_le) fin, count(*) nb FROM documents d JOIN photos p ON p.doc_id=d.id "
+    for c in b.execute("SELECT d.*, max(p.prise_le) fin, coalesce(d.pages, count(*)) nb FROM documents d JOIN photos p ON p.doc_id=d.id "
                        "WHERE d.id<>? GROUP BY d.id HAVING abs(?-fin)<? ORDER BY fin DESC",
                        (doc_id, photo["prise_le"], ECART_PAGES_MS)).fetchall():
         premiere = extraction.numero_page(c["texte"] or "")
@@ -401,11 +410,11 @@ def recevoir_envoi(b, lot: str, rang: int, contenu: bytes) -> bool:
     return recevoir(b, "web:" + hashlib.sha256(contenu).hexdigest(), contenu, int(time.time() * 1000) + rang, lot)
 
 
-def terminer_envoi(b, lot: str) -> int | None:
-    """Toutes les pages sont là : fabrique le document et rend son numéro."""
+def terminer_envoi(b, lot: str) -> tuple[int | None, str | None]:
+    """Toutes les pages sont là : fabrique le document et rend son numéro, ou l'erreur."""
     b.execute("UPDATE photos SET statut='recue' WHERE lot=? AND statut='lot'", (lot,))
     b.commit()
     with verrou(attente_s=90):
         traiter_attente(b, lambda _: None)
-    r = b.execute("SELECT doc_id FROM photos WHERE lot=? AND doc_id IS NOT NULL", (lot,)).fetchone()
-    return r["doc_id"] if r else None
+    r = b.execute("SELECT doc_id, erreur FROM photos WHERE lot=? ORDER BY doc_id IS NULL", (lot,)).fetchone()
+    return (r["doc_id"], r["erreur"]) if r else (None, None)

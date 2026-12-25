@@ -1,8 +1,8 @@
 # Zéro papier
 
 Une archive de documents familiale qui tourne entièrement sur un Mac, à la maison :
-on photographie une facture ou une ordonnance depuis son téléphone, elle ressort en
-PDF propre, cherchable et classée.
+on photographie une facture ou une ordonnance depuis son téléphone, ou on importe un PDF
+reçu par mail, et le document ressort propre, cherchable et classé.
 
 *Self-hosted document archive for a family: snap a paper with your phone, get a clean
 searchable PDF, automatically filed. Runs on a Mac, no cloud, no LLM, no Python
@@ -39,7 +39,7 @@ flowchart LR
 
 | Fichier | Rôle |
 |---|---|
-| `scan/main.swift` | Détection de la feuille, perspective, éclairage, OCR, PDF avec texte invisible |
+| `scan/main.swift` | Détection de la feuille, perspective, éclairage, OCR, PDF avec texte invisible ; lecture directe du texte des PDF |
 | `zero_papier/extraction.py` | Les règles |
 | `zero_papier/traitement.py` | Réception, rangement, relance de la détection |
 | `zero_papier/base.py` | SQLite et recherche plein texte (FTS5) |
@@ -70,13 +70,13 @@ de la famille et les catégories se règlent dans Paramètres.
 ./zp chercher edf 2024 # depuis le terminal
 ./zp motdepasse        # changer le mot de passe, déconnecte tous les appareils
 ./zp etat
-./zp sync              # classer des photos déposées dans ~/ZeroPapier/depot/
+./zp sync              # classer photos et PDF déposés dans ~/ZeroPapier/depot/
 python3 -m unittest discover -s tests
 ```
 
 ## Les données
 
-Dans `~/ZeroPapier/`, hors du dépôt : `originaux/` (photos jamais modifiées),
+Dans `~/ZeroPapier/`, hors du dépôt : `originaux/` (photos et PDF reçus, jamais modifiés),
 `documents/<catégorie>/<année>/`, `base.sqlite` et `config.json`. `ZERO_PAPIER_RACINE`
 déplace ce dossier. Pas de sauvegarde intégrée : prévoir Time Machine ou équivalent.
 
@@ -87,6 +87,7 @@ déplace ce dossier. Pas de sauvegarde intégrée : prévoir Time Machine ou éq
   étrangers et les requêtes venues d'un autre site sont refusés.
 - L'adresse en chiffres du Mac peut changer avec le réseau : préférer celle en `.local`, ou
   réserver l'adresse dans les réglages de la box.
+- PDF : 200 pages et 80 Mo au plus, pas de PDF protégé par mot de passe.
 - Les règles sont faites pour des documents français. L'écriture manuscrite est mal lue.
 
 ## Licence

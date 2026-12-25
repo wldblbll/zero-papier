@@ -18,7 +18,7 @@ from urllib.parse import parse_qs, quote, urlparse
 from . import acces, base, chemins, extraction, traitement
 
 PORT = 8765
-PHOTO_MAX = 80 * 1024 * 1024
+ENVOI_MAX = 80 * 1024 * 1024
 PDFTOPPM = shutil.which("pdftoppm") or "/opt/homebrew/bin/pdftoppm"
 CSS = """
 :root{color-scheme:light dark;--fond:#f7f6f3;--carte:#fff;--texte:#222;--doux:#6b6b6b;--trait:#dedbd4;--accent:#1f5f8b;--alerte:#a14a00}
@@ -32,7 +32,7 @@ button{cursor:pointer}button.fort{background:var(--accent);color:var(--fond);bor
 .doc{display:grid;grid-template-columns:auto 7em 1fr auto;gap:12px;align-items:center;padding:10px 14px;border-top:1px solid var(--trait)}
 .doc:first-child{border-top:0}.doc small{color:var(--doux);display:block}.montant{font-variant-numeric:tabular-nums}
 .verif{color:var(--alerte)}.doux{color:var(--doux)}
-.fiche{display:grid;grid-template-columns:minmax(0,3fr) minmax(260px,1fr);gap:20px}.apercu img{display:block;width:100%;border:1px solid var(--trait);border-radius:9px;background:#fff;margin-bottom:10px}
+.fiche{display:grid;grid-template-columns:minmax(0,3fr) minmax(260px,1fr);gap:20px}.apercu img,.lecture img{aspect-ratio:auto 210/297}.apercu{display:block;max-height:75vh;overflow:auto}.apercu img{display:block;width:100%;border:1px solid var(--trait);border-radius:9px;background:#fff;margin-bottom:10px}
 .membre,.membre form{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.membre{padding:10px 0;border-top:1px solid var(--trait)}.membre input{width:11em}
 .cat{border-top:1px solid var(--trait);padding:11px 0}.cat summary{cursor:pointer}.cat form{margin-top:12px}
 .pour{border:0;padding:0;margin:0 0 12px;display:flex;flex-wrap:wrap;gap:8px}.pour legend{font-size:.9rem;padding:0;margin-bottom:4px}
@@ -82,7 +82,8 @@ AJOUTER = RETOUR + """
 <div class=pages id=pages></div>
 <label class=bouton><span id=prendre>Prendre une photo</span><input id=photo type=file accept="image/*" capture=environment></label>
 <label class="bouton second">Choisir des photos<input id=choix type=file accept="image/*" multiple></label>
-<button class=fort id=envoyer hidden></button><p id=etat role=status></p>
+<label class="bouton second" id=zonepdf>Importer des PDF<input id=pdf type=file accept="application/pdf,.pdf" multiple></label>
+<button class=fort id=envoyer hidden></button><p id=etat role=status></p><ul id=recus></ul>
 <script>
 const $=i=>document.getElementById(i);let pages=[],lot=nouveau(),occupe=false;
 function nouveau(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),o=>o.toString(16).padStart(2,'0')).join('')}
@@ -91,10 +92,17 @@ function montrer(){$('pages').replaceChildren(...pages.map((p,i)=>{const d=docum
  const n=pages.length;$('titre').textContent=n?'Document en cours : '+n+(n>1?' pages':' page'):'Nouveau document';
  $('prendre').textContent=n?'Ajouter une page':'Prendre une photo';
  $('aide').textContent=n?'Autre page du même document ? Ajoute-la. Sinon, envoie : le document suivant se fera à part.':"Photographie la première page. Tu pourras en ajouter d'autres avant d'envoyer.";
- $('envoyer').hidden=!n;$('envoyer').disabled=occupe;$('envoyer').textContent=n>1?'Terminer et envoyer ('+n+' pages)':'Terminer et envoyer (1 page)'}
+ $('envoyer').hidden=!n;$('zonepdf').hidden=n>0||occupe;$('envoyer').disabled=occupe;$('envoyer').textContent=n>1?'Terminer et envoyer ('+n+' pages)':'Terminer et envoyer (1 page)'}
 for(const n of ['photo','choix'])$(n).onchange=ev=>{if(!occupe)for(const f of ev.target.files)pages.push({f,vue:URL.createObjectURL(f)});ev.target.value='';$('etat').textContent='';montrer()};
 async function poster(u,corps){const r=await fetch(u,{method:'POST',body:corps});if(r.status===401){location='/';throw Error('Session expirée.')}
  const j=await r.json();if(!r.ok)throw Error(j.erreur);return j}
+// Chaque PDF est déjà un document complet : un envoi par fichier.
+$('pdf').onchange=async ev=>{const fichiers=[...ev.target.files];ev.target.value='';if(occupe||!fichiers.length)return;occupe=true;montrer();$('recus').replaceChildren();let ok=0;
+ for(const [i,f] of fichiers.entries()){$('etat').textContent='Import du PDF '+(i+1)+' sur '+fichiers.length+'…';const li=document.createElement('li');li.textContent=f.name+' : ';
+  try{const l=nouveau(),j=await poster('/envoi/'+l+'/0',f),fin=j.nouvelle?await poster('/envoi/'+l+'/fin'):{};
+   if(fin.doc){const a=document.createElement('a');a.href='/doc/'+fin.doc;a.textContent='classé, voir';li.append(a);ok++}else li.append(j.nouvelle?'reçu, mais non classé ('+(fin.erreur||'erreur')+')':'déjà reçu auparavant')}
+  catch(x){li.append('refusé. '+x.message)}$('recus').append(li)}
+ $('etat').textContent=ok+' PDF classé(s) sur '+fichiers.length+'.';occupe=false;montrer()};
 $('envoyer').onclick=async()=>{occupe=true;montrer();try{let deja=0;
  for(const [i,p] of pages.entries()){if(!p.recue){$('etat').textContent='Envoi de la page '+(i+1)+' sur '+pages.length+'…';const j=await poster('/envoi/'+lot+'/'+i,p.f);p.recue=true;p.deja=!j.nouvelle}deja+=p.deja?1:0}
  $('etat').textContent='Classement en cours…';const fin=await poster('/envoi/'+lot+'/fin');
@@ -208,13 +216,21 @@ def accueil(b, q) -> bytes:
 <div class=actions><button>Réunir les pages cochées en un seul document</button><span class=doux>{len(docs)} document(s)</span></div></form>""")
 
 
+def images_pages(b, doc_id: int) -> str:
+    n = b.execute("SELECT coalesce(pages, (SELECT count(*) FROM photos p WHERE p.doc_id=d.id)) FROM documents d WHERE id=?", (doc_id,)).fetchone()[0]
+    return "".join(f"<img loading=lazy src='/page/{doc_id}/{i}' alt='Page {i}'>" for i in range(1, n + 1))
+
+
 def lecture(b, doc_id: int, quoi: str) -> bytes | None:
     """Les pages en grand. Tout reste dans la page : depuis l'écran d'accueil d'un
     iPhone, un PDF ou un nouvel onglet s'ouvre sans aucun bouton retour."""
     photos = traitement.photos_du(b, doc_id)
     if not photos:
         return None
-    images = "".join(f"<img src='/{'original' if quoi == 'photos' else 'page'}/{doc_id}/{p['page']}' alt='Page {p['page']}'>" for p in photos)
+    if quoi == "photos":
+        images = "".join(f"<img src='/original/{doc_id}/{p['page']}' alt='Photo {p['page']}'>" for p in photos if not p["fichier"].endswith(".pdf"))
+    else:
+        images = images_pages(b, doc_id)
     return page("Lecture", f"""<div class=barre><a class=bouton href=/doc/{doc_id}>← Retour à la fiche</a></div>
 <p class=doux>Touche une page pour l'agrandir, touche encore pour réduire.</p>
 <div class=lecture id=l>{images}</div><script>
@@ -233,13 +249,17 @@ def detail(b, doc_id: int) -> bytes | None:
     if not d:
         return None
     photos = traitement.photos_du(b, doc_id)
-    apercu = "".join(f"<img src='/page/{doc_id}/{p['page']}' alt='Page {p['page']}'>" for p in photos)
+    apercu = images_pages(b, doc_id)
+    recus = [p for p in photos if p["fichier"].endswith(".pdf")]
+    originaux = "".join(f"<br><a href='/original/{doc_id}/{p['page']}' download>Télécharger le PDF reçu</a>" for p in recus)
+    if len(recus) < len(photos):
+        originaux += f"<br><a href=/doc/{doc_id}/photos>Voir la photo d'origine</a>"
     champ = lambda nom, lib, val, genre="text", plus="": f"<label>{lib}<input type={genre} name={nom} value=\"{e(val)}\" {plus}></label>"
     connus = [r[0] for r in b.execute("SELECT DISTINCT emetteur FROM documents WHERE emetteur IS NOT NULL ORDER BY 1")]
-    separer = f"<form method=post action=/doc/{doc_id}/separer><button>Séparer les pages</button></form>" if len(photos) > 1 else ""
+    separer = f"<form method=post action=/doc/{doc_id}/separer><button>Séparer les fichiers réunis</button></form>" if len(photos) > 1 else ""
     return page(d["emetteur"] or "Document", f"""{RETOUR}
 <div class=fiche><div><a class=apercu href=/doc/{doc_id}/lire aria-label="Lire le document en grand">{apercu}</a>
-<p class=doux>{len(photos)} page(s) · touche le document pour le lire en grand</p></div><div>
+<p class=doux>{apercu.count('<img')} page(s) · touche le document pour le lire en grand</p></div><div>
 {"<p class=verif>À vérifier : certaines informations n'ont pas été trouvées.</p>" if d['a_verifier'] else ""}
 <form class=champs method=post action=/doc/{doc_id}>
 {champ('emetteur', 'Émetteur', d['emetteur'], plus='list=connus')}<datalist id=connus>{''.join(f'<option value="{e(c)}">' for c in connus)}</datalist>
@@ -251,7 +271,7 @@ def detail(b, doc_id: int) -> bytes | None:
 {champ('reference', 'Référence', d['reference'])}
 <label>Notes<textarea name=notes rows=2>{e(d['notes'])}</textarea></label>
 <button class=fort>Enregistrer</button></form>
-<p><a href='/pdf/{doc_id}' download>Télécharger le PDF</a><br><a href=/doc/{doc_id}/photos>Voir la photo d'origine</a></p>
+<p><a href='/pdf/{doc_id}' download>Télécharger le PDF</a>{originaux}</p>
 <div class=actions><a class='bouton second' href="/detection?doc={doc_id}">Relire automatiquement</a>{separer}<form method=post action=/doc/{doc_id}/ecarter onsubmit="return confirm('Retirer ce document ? La photo d’origine est conservée.')"><button>Ce n'est pas un document</button></form></div>
 <details><summary>Texte reconnu</summary><pre>{e(d['texte'])}</pre></details></div></div>""")
 
@@ -309,8 +329,9 @@ class Serveur(BaseHTTPRequestHandler):
         b = base.ouvrir()
         try:
             if suite == "fin":
-                return self._json({"doc": traitement.terminer_envoi(b, lot)})
-            contenu = self._corps(PHOTO_MAX)
+                doc, erreur = traitement.terminer_envoi(b, lot)
+                return self._json({"doc": doc, "erreur": erreur})
+            contenu = self._corps(ENVOI_MAX)
             self._json({"nouvelle": traitement.recevoir_envoi(b, lot, int(suite), contenu)})
         except (traitement.DejaEnCours, ValueError, OSError) as err:
             self._json({"erreur": str(err)}, 409)
@@ -361,7 +382,7 @@ class Serveur(BaseHTTPRequestHandler):
                 return self._repondre(detail(b, int(m[1])))
             if m := re.fullmatch(r"/doc/(\d+)/(lire|photos)", u.path):
                 return self._repondre(lecture(b, int(m[1]), m[2]))
-            fichier = None
+            fichier = nom = None
             if m := re.fullmatch(r"/page/(\d+)/(\d{1,3})", u.path):
                 r = b.execute("SELECT pdf FROM documents WHERE id=?", (int(m[1]),)).fetchone()
                 image = image_page(chemins.DOCUMENTS / r["pdf"], int(m[2])) if r else None
@@ -370,10 +391,11 @@ class Serveur(BaseHTTPRequestHandler):
                 r = b.execute("SELECT pdf FROM documents WHERE id=?", (int(m[1]),)).fetchone()
                 fichier = chemins.DOCUMENTS / r["pdf"] if r else None
             elif m := re.fullmatch(r"/original/(\d+)/(\d+)", u.path):
-                r = b.execute("SELECT fichier FROM photos WHERE doc_id=? AND page=?", (int(m[1]), int(m[2]))).fetchone()
+                r = b.execute("SELECT fichier, d.pdf FROM photos p JOIN documents d ON d.id=p.doc_id WHERE doc_id=? AND page=?", (int(m[1]), int(m[2]))).fetchone()
                 fichier = chemins.ORIGINAUX / r["fichier"] if r else None
+                nom = r["pdf"].split("/")[-1].replace(".pdf", "-recu.pdf") if r else None
             if fichier and fichier.is_file():
-                return self._repondre(fichier.read_bytes(), mimetypes.guess_type(fichier.name)[0] or "application/octet-stream", nom=fichier.name if fichier.suffix == ".pdf" else None)
+                return self._repondre(fichier.read_bytes(), mimetypes.guess_type(fichier.name)[0] or "application/octet-stream", nom=(nom or fichier.name) if fichier.suffix == ".pdf" else None)
             self._repondre(None)
         finally:
             b.close()
