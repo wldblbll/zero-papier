@@ -278,6 +278,8 @@ def fusionner(b, ids: list[int]) -> int:
     garde, *autres = ids
     photos = [p for i in ids for p in photos_du(b, i)]
     construire(b, photos, garde)
+    tags = {t["id"] for liste in base.tags_des(b, ids).values() for t in liste}
+    base.definir_tags(b, garde, tags)          # le document réuni garde les tags de chacun
     for i in autres:
         _effacer(b, i)
     b.commit()
@@ -286,14 +288,16 @@ def fusionner(b, ids: list[int]) -> int:
 
 def separer(b, doc_id: int) -> None:
     premiere, *reste = photos_du(b, doc_id)
+    tags = {t["id"] for t in base.tags_des(b, [doc_id]).get(doc_id, [])}
     for p in reste:
-        construire(b, [p])
+        base.definir_tags(b, construire(b, [p]), tags)
     construire(b, [premiere], doc_id)
 
 
 def _effacer(b, doc_id: int) -> None:
     d = b.execute("SELECT pdf FROM documents WHERE id=?", (doc_id,)).fetchone()
     b.execute("DELETE FROM recherche WHERE rowid=?", (doc_id,))
+    b.execute("DELETE FROM documents_tags WHERE doc_id=?", (doc_id,))   # SQLite réutilise les numéros
     b.execute("DELETE FROM documents WHERE id=?", (doc_id,))
     if d and d["pdf"]:
         (chemins.DOCUMENTS / d["pdf"]).unlink(missing_ok=True)
@@ -408,6 +412,12 @@ def traiter_attente(b, dire=print) -> tuple[int, int]:
 def recevoir_envoi(b, lot: str, rang: int, contenu: bytes) -> bool:
     """Une page envoyée depuis la page web."""
     return recevoir(b, "web:" + hashlib.sha256(contenu).hexdigest(), contenu, int(time.time() * 1000) + rang, lot)
+
+
+def deja_classe(b, contenu: bytes) -> int | None:
+    """Le document déjà fait à partir de ce fichier."""
+    r = b.execute("SELECT doc_id FROM photos WHERE sha=? AND doc_id IS NOT NULL", (hashlib.sha256(contenu).hexdigest(),)).fetchone()
+    return r["doc_id"] if r else None
 
 
 def terminer_envoi(b, lot: str) -> tuple[int | None, str | None]:

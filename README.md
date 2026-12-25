@@ -12,6 +12,8 @@ dependency.*
 |---|---|---|
 | ![Photo de travers, avec une ombre](docs/avant.jpg) | ![Page redressée et blanchie](docs/apres.jpg) | ![Liste des documents](docs/liste.png) |
 
+![Le tableau sur ordinateur, avec les tags](docs/tableau.png)
+
 Les documents de ces images, comme ceux des tests, sont fictifs.
 
 ## Les choix
@@ -24,6 +26,12 @@ Les documents de ces images, comme ceux des tests, sont fictifs.
 - **L'utilisateur garde la main.** Relancer la détection montre les changements avant de les
   appliquer ; un champ corrigé à la main n'est plus jamais proposé.
 - **Aucune dépendance Python.** Bibliothèque standard, plus un petit outil Swift.
+
+## Des tags plutôt que des dossiers
+
+Un document peut porter plusieurs tags : « Impôts 2026 » et « Maison ». Après un import de
+plusieurs PDF, ils arrivent déjà cochés dans la liste : toucher un tag l'applique à tous.
+La vue Tags les présente comme des dossiers, et chaque tag ajouté affine le résultat.
 
 ## Le parcours d'un document
 
