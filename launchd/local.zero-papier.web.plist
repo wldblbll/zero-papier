@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Modèle : installer.sh remplace __PROJET__ par le dossier du projet. -->
+<plist version="1.0"><dict>
+<key>Label</key><string>local.zero-papier.web</string>
+<key>ProgramArguments</key><array><string>__PROJET__/zp</string><string>web</string></array>
+<key>WorkingDirectory</key><string>__PROJET__</string>
+<key>EnvironmentVariables</key><dict>
+<key>LANG</key><string>fr_FR.UTF-8</string>
+<key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+<key>PYTHONUNBUFFERED</key><string>1</string></dict>
+<key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
+<key>StandardOutPath</key><string>__PROJET__/logs/web.log</string>
+<key>StandardErrorPath</key><string>__PROJET__/logs/web.log</string>
+</dict></plist>
