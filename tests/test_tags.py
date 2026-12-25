@@ -1,7 +1,7 @@
 import unittest
 
 import test_categories
-from zero_papier import base, traitement as t, web
+from zero_papier import base, chemins, traitement as t, web
 
 
 class Tags(unittest.TestCase):
@@ -47,9 +47,21 @@ class Tags(unittest.TestCase):
     def test_numero_reutilise(self):
         d = self.document("Achats")
         base.taguer(self.b, [d], base.creer_tag(self.b, "Vacances"))
-        t.ecarter(self.b, d)
+        t.supprimer(self.b, [d])
         self.assertEqual(self.document("Achats"), d)         # même numéro, autre document
         self.assertEqual(self.noms(d), [])
+
+    def test_supprimer(self):
+        d, garde = self.document("Achats"), self.document("Achats")
+        original = chemins.ORIGINAUX / "x.jpg"
+        original.write_text("photo")
+        self.b.executemany("INSERT INTO photos(id, sha, fichier, doc_id, page, statut) VALUES(?,?,?,?,?,?)",
+                           [("a", "s", "x.jpg", d, 1, "classee"), ("b", "s", None, None, None, "doublon")])
+        self.assertEqual(t.supprimer(self.b, [d, d, 999]), 1)
+        self.assertFalse(original.exists())
+        self.assertEqual(self.ids(), {garde})
+        self.assertEqual(self.b.execute("SELECT count(*) FROM photos").fetchone()[0], 0)
+        self.assertEqual(len([f for f in chemins.DOCUMENTS.rglob("*.pdf")]), 1)
 
     def test_retour_a_la_liste(self):
         self.assertEqual(web.adresse_liste("/?tag=3&tag=5&ok=2", ok=7), "/?tag=3&tag=5&ok=7")

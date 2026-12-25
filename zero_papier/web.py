@@ -67,7 +67,7 @@ tbody tr{cursor:pointer}tbody tr.vu{background:color-mix(in srgb,var(--accent) 9
 @media(max-width:999px){#apercu{position:fixed;inset:0;z-index:3;border:0;padding-bottom:env(safe-area-inset-bottom)}#apercu .tete{padding-top:calc(6px + env(safe-area-inset-top))}body:has(#apercu:not([hidden])){overflow:hidden}}
 @media(pointer:coarse){input,select,textarea,form.champs label:not(.puce) :is(input,select,textarea){font-size:16px}input[type=checkbox]{width:20px;height:20px}button:not(.tag),.bouton,header nav a{min-height:36px;min-width:36px}.tags.grands .tag{padding:6px 12px}select{min-height:36px}}
 @media(max-width:760px){main{padding:8px 10px 24px}header{padding:8px 10px 0}.barre{width:calc(100vw - 20px)}.fiche{grid-template-columns:1fr}.apercu{max-height:45vh}.filtres select{flex:1 1 28%;min-width:0;padding:4px}.dossiers{grid-template-columns:1fr 1fr}
-.defile{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:-10px;padding-right:10px}.defile .tag{flex:none}#selection{padding-left:10px;padding-right:10px}#nouveau{flex:1 1 0}#nouveau input{width:100%}#selection .tags{flex-wrap:nowrap;max-height:none}#selection .tag{flex:none}body:has(#selection:not([hidden])) main{padding-bottom:150px}
+.defile{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:-10px;padding-right:10px}.defile .tag{flex:none}#selection{padding-left:10px;padding-right:10px}#nouveau{flex:1 1 0}#reunir:disabled{display:none}#nouveau input{width:100%}#selection .tags{flex-wrap:nowrap;max-height:none}#selection .tag{flex:none}body:has(#selection:not([hidden])) main{padding-bottom:150px}
 table,thead,tbody{display:block}thead tr{display:flex;align-items:center;background:var(--fond);border-bottom:1px solid var(--trait)}thead th{display:none;border:0}thead th.choix{display:flex;width:auto;gap:8px}thead th.choix::after{content:"Tout sélectionner"}
 tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:1px 8px;position:relative;padding:6px 8px 6px 40px;border-bottom:1px solid var(--trait)}tbody td{padding:0;border:0;font-size:.86rem;color:var(--doux)}td:empty,td.categorie,td:has(.tags:empty){display:none}
 td.choix{position:absolute;left:0;top:0;width:40px;height:100%}td.choix label{display:flex;height:100%;padding:8px 0 0 10px}td.nom{order:-2;flex:0 1 calc(100% - 7em);min-width:0;font-size:.95rem;color:var(--texte)}td.montant{order:-1;flex:1;color:var(--texte)}td.note{max-width:100%}}
@@ -242,7 +242,7 @@ def puce(t, plus="", icone="", href="") -> str:
 
 SCRIPT_LISTE = """<script>
 (()=>{const $=i=>document.getElementById(i),cases=[...document.querySelectorAll('.coche')],puces=$('puces');
-try{const u=new URL(location);u.searchParams.delete('ok');u.searchParams.delete('maj');sessionStorage.setItem('liste',u.pathname+u.search)}catch(x){}
+try{const u=new URL(location);u.searchParams.delete('ok');u.searchParams.delete('maj');u.searchParams.delete('supprimes');document.querySelectorAll('input[name=retour]').forEach(i=>i.value=u.pathname+u.search);sessionStorage.setItem('liste',u.pathname+u.search)}catch(x){}
 document.querySelectorAll('.filtres select').forEach(s=>s.onchange=()=>s.form.submit());
 const choisies=()=>cases.filter(c=>c.checked).map(c=>c.closest('tr')),a=(tr,t)=>!!tr.querySelector('.tag[data-tag="'+t+'"]');
 function maj(){const l=choisies(),n=l.length;$('selection').hidden=!n;$('nombre').textContent=n+(n>1?' documents':' document');$('reunir').disabled=n<2;
@@ -261,7 +261,9 @@ puces.onclick=ev=>{const p=ev.target.closest('.tag');if(p)appliquer({tag:p.datas
 $('nouveau').onsubmit=ev=>{ev.preventDefault();const i=ev.target.nom;if(i.value.trim())appliquer({nom:i.value},true).then(()=>{if(!$('dit').textContent.startsWith('Échec'))i.value=''})};
 cases.forEach(c=>c.onchange=()=>{$('dit').textContent='';maj()});if($('tout'))$('tout').onchange=ev=>{cases.forEach(c=>c.checked=ev.target.checked);maj()};
 $('vider').onclick=()=>{cases.forEach(c=>c.checked=false);maj()};
-$('sel').onsubmit=ev=>{if(!confirm('Réunir ces '+choisies().length+' documents en un seul, page après page ?'))ev.preventDefault()};
+const jeter=quoi=>confirm('Supprimer définitivement '+quoi+' ? Le PDF et le fichier d’origine seront effacés du Mac.');
+$('sel').onsubmit=ev=>{const n=choisies().length;if(ev.submitter&&ev.submitter.id!=='reunir'){if(!jeter(n>1?'ces '+n+' documents':'ce document'))ev.preventDefault();return}
+ if(!confirm('Réunir ces '+choisies().length+' documents en un seul, page après page ?'))ev.preventDefault()};
 addEventListener('pageshow',maj);maj();
 // L'aperçu : à côté du tableau sur ordinateur, par-dessus sur téléphone.
 const large=matchMedia('(min-width:1000px)'),lignes=[...document.querySelectorAll('tbody tr')],cote=$('apercu');let vu=null,attente;
@@ -273,6 +275,8 @@ function voir(tr){if(!tr)return;vu?.classList.remove('vu');vu=tr;tr.classList.ad
  $('feuilles').replaceChildren();clearTimeout(attente);attente=setTimeout(()=>{cote.classList.remove('grand');cote.scrollTo(0,0);
   $('feuilles').replaceChildren(...Array.from({length:n},(_,k)=>{const im=new Image();im.loading='lazy';im.alt='Page '+(k+1);im.src='/page/'+tr.dataset.id+'/'+(k+1);return im}))},90)}
 function fermer(){clearTimeout(attente);cote.hidden=true;$('feuilles').replaceChildren();vu?.classList.remove('vu');vu=null;garder()}
+// Après une suppression, l'aperçu passe au document voisin.
+$('jeter').onsubmit=ev=>{if(!jeter('« '+vu.querySelector('.nom a').textContent+' »'))return ev.preventDefault();ev.target.elements.id.value=vu.dataset.id;const i=lignes.indexOf(vu);garder((lignes[i+1]||lignes[i-1])?.dataset.id)};
 const bouger=d=>voir(lignes[lignes.indexOf(vu)+d]);
 $('avant').onclick=()=>bouger(-1);$('apres').onclick=()=>bouger(1);$('fermer').onclick=fermer;
 $('sel').onclick=ev=>{const tr=ev.target.closest('tbody tr');if(!tr||ev.target.closest('.choix,.tag')||ev.metaKey||ev.ctrlKey||ev.shiftKey||String(getSelection()))return;
@@ -306,6 +310,8 @@ def accueil(b, q) -> bytes:
     dit = ""
     if un("maj").isdigit():
         dit += f"<p role=status>✓ {int(un('maj'))} document(s) mis à jour.</p>"
+    if un("supprimes").isdigit():
+        dit += f"<p role=status>✓ {int(un('supprimes'))} document(s) supprimé(s).</p>"
     if un("ok").isdigit() and (d := b.execute("SELECT * FROM documents WHERE id=?", (int(un("ok")),)).fetchone()):
         suivant = b.execute("SELECT id FROM documents WHERE a_verifier=1 ORDER BY id LIMIT 1").fetchone()
         dit += (f"<p class=ligne role=status><span>✓ Enregistré : <a href='/doc/{d['id']}'>{e(d['emetteur'] or 'Émetteur inconnu')} · {e(d['type'])}</a></span>"
@@ -350,12 +356,12 @@ def accueil(b, q) -> bytes:
 {f"<a class=tag href=/>{ico('croix')}Tout effacer</a>" if actuels else ""}<span class=doux>{len(docs)} document(s)</span></form>
 <div class="tags grands defile" style="margin-bottom:8px">{''.join(rangee)}</div>{gerer}
 {f"<p class=verif>{rates} photo(s) en échec : voir <code>./zp etat</code>.</p>" if rates else ""}
-<div class=vue><form method=post action=/fusionner id=sel>{tableau}</form>
+<div class=vue><form method=post action=/fusionner id=sel><input type=hidden name=retour value=/>{tableau}</form>
 <aside id=apercu aria-label="Aperçu du document" hidden><div class=tete><button type=button id=avant title="Document précédent (↑)" aria-label="Document précédent">{ico('haut')}</button><button type=button id=apres title="Document suivant (↓)" aria-label="Document suivant">{ico('bas')}</button>
-<div id=quoi role=status></div><a class=bouton id=ouvrir href=/>{ico('crayon')}Fiche</a><button type=button id=fermer title="Fermer (Échap)" aria-label="Fermer l'aperçu">{ico('croix')}</button></div><div id=feuilles></div></aside></div>
+<div id=quoi role=status></div><a class=bouton id=ouvrir href=/>{ico('crayon')}Fiche</a><form method=post action=/supprimer id=jeter><input type=hidden name=retour value=/><input type=hidden name=id><button title="Supprimer ce document" aria-label="Supprimer ce document">{ico('corbeille')}</button></form><button type=button id=fermer title="Fermer (Échap)" aria-label="Fermer l'aperçu">{ico('croix')}</button></div><div id=feuilles></div></aside></div>
 <section id=selection aria-label="Documents sélectionnés" hidden><div><div class=ligne style="margin-top:0"><button type=button id=vider title="Tout décocher" aria-label="Tout décocher">{ico('croix')}</button><strong id=nombre></strong>
 <form id=nouveau><input name=nom maxlength=40 placeholder="Nouveau tag" aria-label="Nouveau tag" autocomplete=off size=12><button title="Créer et appliquer" aria-label="Créer et appliquer">{ico('plus')}</button></form>
-<button id=reunir form=sel title="Réunir en un seul document">{ico('reunir')}Réunir</button><span id=dit role=status class=doux></span></div>
+<button id=reunir form=sel title="Réunir en un seul document">{ico('reunir')}Réunir</button><button form=sel formaction=/supprimer title="Supprimer les documents cochés" aria-label="Supprimer les documents cochés">{ico('corbeille')}</button><span id=dit role=status class=doux></span></div>
 <div class="tags grands" id=puces>{''.join(f"<button type=button class=tag data-tag={t['id']} style='--t:{t['id'] * 137 % 360}'><i></i>{e(t['nom'])}</button>" for t in tous)}</div></div></section>{SCRIPT_LISTE}""", actif="/")
 
 
@@ -422,7 +428,7 @@ def detail(b, doc_id: int) -> bytes | None:
     return page(d["emetteur"] or "Document", f"""<div class=ligne style="margin-top:0">{RETOUR}
 <a class=bouton href='/pdf/{doc_id}' download>{ico('telecharger')}PDF</a>{originaux}
 <a class=bouton href="/detection?doc={doc_id}" title="Relancer la détection automatique">{ico('relire')}Relire</a>{separer}
-<form method=post action=/doc/{doc_id}/ecarter onsubmit="return confirm('Retirer ce document ? Le fichier d’origine est conservé.')">{retour}<button title="Ce n'est pas un document : le retirer" aria-label="Retirer ce document">{ico('corbeille')}</button></form></div>
+<form method=post action=/supprimer onsubmit="return confirm('Supprimer définitivement ce document ? Le PDF et le fichier d’origine seront effacés du Mac.')">{retour}<input type=hidden name=id value={doc_id}><button title="Supprimer ce document" aria-label="Supprimer ce document">{ico('corbeille')}</button></form></div>
 <div class=fiche><div><a class=apercu href=/doc/{doc_id}/lire aria-label="Lire le document en grand">{apercu}</a>
 <p class=doux>{apercu.count('<img')} page(s) · touche le document pour le lire en grand</p></div><div>
 {"<p class=verif>À vérifier : certaines informations n'ont pas été trouvées.</p>" if d['a_verifier'] else ""}
@@ -618,6 +624,9 @@ class Serveur(BaseHTTPRequestHandler):
                     # Dans l'ordre des prises de vue, pas celui de l'affichage.
                     ids.sort(key=lambda i: min(p["prise_le"] for p in traitement.photos_du(b, i)))
                     return self._aller(f"/doc/{traitement.fusionner(b, ids)}")
+                if self.path == "/supprimer":
+                    n = traitement.supprimer(b, [int(i) for i in q.get("id", []) if i.isdigit()])
+                    return self._aller(adresse_liste(retour, supprimes=n))
                 if m := re.fullmatch(r"/parametres(?:/(\d+)(/retirer)?)?", self.path):
                     try:
                         if m[2]:
@@ -655,15 +664,12 @@ class Serveur(BaseHTTPRequestHandler):
                     except ValueError as err:
                         return self._repondre(parametres(b, str(err)), code=409)
                     return self._aller("/parametres#categories")
-                m = re.fullmatch(r"/doc/(\d+)(?:/(separer|ecarter))?", self.path)
+                m = re.fullmatch(r"/doc/(\d+)(?:/(separer))?", self.path)
                 if not m or not existe(int(m[1])):
                     return self._repondre(None)
                 doc_id = int(m[1])
                 if m[2] == "separer":
                     traitement.separer(b, doc_id)
-                    return self._aller(adresse_liste(retour))
-                if m[2] == "ecarter":
-                    traitement.ecarter(b, doc_id)
                     return self._aller(adresse_liste(retour))
                 valeurs = self._valeurs(q)
                 if valeurs["categorie"] not in {c["nom"] for c in base.categories(b)}:

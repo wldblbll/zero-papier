@@ -34,6 +34,7 @@ plusieurs PDF, ils arrivent déjà cochés dans la liste : toucher un tag l'appl
 La vue Tags les présente comme des dossiers, et chaque tag ajouté affine le résultat.
 
 Un clic sur une ligne du tableau ouvre le document à côté ; ↑ et ↓ passent au voisin.
+Supprimer efface la fiche, le PDF et le fichier d'origine, après confirmation.
 
 ## Le parcours d'un document
 

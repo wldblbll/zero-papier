@@ -303,11 +303,26 @@ def _effacer(b, doc_id: int) -> None:
         (chemins.DOCUMENTS / d["pdf"]).unlink(missing_ok=True)
 
 
-def ecarter(b, doc_id: int) -> None:
-    """Une photo qui n'est pas un document. L'original reste dans originaux/."""
-    b.execute("UPDATE photos SET statut='ecartee', doc_id=NULL WHERE doc_id=?", (doc_id,))
-    _effacer(b, doc_id)
-    b.commit()
+def supprimer(b, ids: list[int]) -> int:
+    """Définitif : la fiche, le PDF et le fichier d'origine. Le même papier pourra être renvoyé."""
+    fichiers, faits = [], 0
+    for i in dict.fromkeys(ids):
+        d = b.execute("SELECT pdf FROM documents WHERE id=?", (i,)).fetchone()
+        if not d:
+            continue
+        for p in photos_du(b, i):
+            fichiers.append(chemins.ORIGINAUX / p["fichier"])
+            b.execute("DELETE FROM photos WHERE sha=?", (p["sha"],))     # avec ses envois en double
+        if d["pdf"]:
+            fichiers.append(chemins.DOCUMENTS / d["pdf"])
+        b.execute("DELETE FROM recherche WHERE rowid=?", (i,))
+        b.execute("DELETE FROM documents_tags WHERE doc_id=?", (i,))
+        b.execute("DELETE FROM documents WHERE id=?", (i,))
+        faits += 1
+    b.commit()                                 # la base d'abord : jamais de fiche sans fichier
+    for f in fichiers:
+        f.unlink(missing_ok=True)
+    return faits
 
 
 def corriger(b, doc_id: int, valeurs: dict) -> None:
