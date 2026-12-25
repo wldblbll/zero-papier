@@ -33,6 +33,8 @@ Un document peut porter plusieurs tags : « Impôts 2026 » et « Maison ». Apr
 plusieurs PDF, ils arrivent déjà cochés dans la liste : toucher un tag l'applique à tous.
 La vue Tags les présente comme des dossiers, et chaque tag ajouté affine le résultat.
 
+Un clic sur une ligne du tableau ouvre le document à côté ; ↑ et ↓ passent au voisin.
+
 ## Le parcours d'un document
 
 ```mermaid

@@ -58,6 +58,13 @@ form.champs :is(.large,fieldset){grid-column:1/-1}form.champs>button{justify-sel
 .lecture img{display:block;width:100%;margin-bottom:10px;background:#fff;cursor:zoom-in}.lecture.grand img{width:230%;cursor:zoom-out}
 pre{white-space:pre-wrap;font-size:.8rem}
 .pages{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}.pages img{height:120px;border-radius:6px;border:1px solid var(--trait);display:block}.pages button{width:100%;margin-top:4px}
+tbody tr{cursor:pointer}tbody tr.vu{background:color-mix(in srgb,var(--accent) 9%,var(--carte))}tr.vu td.choix{box-shadow:inset 4px 0 var(--accent)}
+#apercu{background:var(--carte);border:1px solid var(--trait);overflow:auto;overscroll-behavior:contain}#apercu .tete{position:sticky;top:0;left:0;z-index:1;display:flex;gap:6px;align-items:center;padding:6px 8px;background:var(--carte);border-bottom:1px solid var(--trait)}
+#apercu .tete div{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#apercu img{display:block;width:100%;aspect-ratio:210/297;object-fit:contain;object-position:top;background:#fff;border-bottom:6px solid var(--fond);cursor:zoom-in}#apercu.grand img{width:200%;cursor:zoom-out}
+@media(min-width:1000px){body:has(#apercu:not([hidden])) :is(main,header){max-width:none}.vue:has(#apercu:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr) minmax(380px,40%);gap:12px;align-items:start}
+#apercu{position:sticky;top:8px;height:calc(100vh - 16px);border-radius:6px}body:has(#selection:not([hidden])) #apercu{height:calc(100vh - 120px)}}
+@media(min-width:1000px) and (max-width:1700px){.vue:has(#apercu:not([hidden])) :is(.categorie,.note){display:none}}
+@media(max-width:999px){#apercu{position:fixed;inset:0;z-index:3;border:0;padding-bottom:env(safe-area-inset-bottom)}#apercu .tete{padding-top:calc(6px + env(safe-area-inset-top))}body:has(#apercu:not([hidden])){overflow:hidden}}
 @media(pointer:coarse){input,select,textarea,form.champs label:not(.puce) :is(input,select,textarea){font-size:16px}input[type=checkbox]{width:20px;height:20px}button:not(.tag),.bouton,header nav a{min-height:36px;min-width:36px}.tags.grands .tag{padding:6px 12px}select{min-height:36px}}
 @media(max-width:760px){main{padding:8px 10px 24px}header{padding:8px 10px 0}.barre{width:calc(100vw - 20px)}.fiche{grid-template-columns:1fr}.apercu{max-height:45vh}.filtres select{flex:1 1 28%;min-width:0;padding:4px}.dossiers{grid-template-columns:1fr 1fr}
 .defile{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:-10px;padding-right:10px}.defile .tag{flex:none}#selection{padding-left:10px;padding-right:10px}#nouveau{flex:1 1 0}#nouveau input{width:100%}#selection .tags{flex-wrap:nowrap;max-height:none}#selection .tag{flex:none}body:has(#selection:not([hidden])) main{padding-bottom:150px}
@@ -69,7 +76,7 @@ td.choix{position:absolute;left:0;top:0;width:40px;height:100%}td.choix label{di
 TRACES = {
     "plus": "M12 5v14M5 12h14", "tag": "M3 11V3h8l10 10-8 8zM7.5 7.5h.01", "liste": "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
     "reglages": "M4 7h9M19 7h1M4 17h1M11 17h9M13 7a3 3 0 1 0 6 0 3 3 0 1 0-6 0M5 17a3 3 0 1 0 6 0 3 3 0 1 0-6 0",
-    "chercher": "M4 11a7 7 0 1 0 14 0 7 7 0 1 0-14 0M16 16l5 5", "retour": "M19 12H5M11 6l-6 6 6 6", "croix": "M6 6l12 12M18 6L6 18",
+    "chercher": "M4 11a7 7 0 1 0 14 0 7 7 0 1 0-14 0M16 16l5 5", "retour": "M19 12H5M11 6l-6 6 6 6", "haut": "M6 15l6-6 6 6", "bas": "M6 9l6 6 6-6", "croix": "M6 6l12 12M18 6L6 18",
     "coche": "M4 12l6 6L20 6", "telecharger": "M12 3v12M7 10l5 5 5-5M4 20h16", "corbeille": "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
     "relire": "M20 11a8 8 0 1 0-2 6M20 5v6h-6", "crayon": "M4 20l1-5L16 4l4 4L9 19z", "reunir": "M4 4h9v9H4zM11 16v4h9v-9h-4",
     "separer": "M4 4h6v16H4zM14 4h6v16h-6z", "photo": "M3 7h4l2-3h6l2 3h4v13H3zM8.5 13a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0",
@@ -255,7 +262,28 @@ $('nouveau').onsubmit=ev=>{ev.preventDefault();const i=ev.target.nom;if(i.value.
 cases.forEach(c=>c.onchange=()=>{$('dit').textContent='';maj()});if($('tout'))$('tout').onchange=ev=>{cases.forEach(c=>c.checked=ev.target.checked);maj()};
 $('vider').onclick=()=>{cases.forEach(c=>c.checked=false);maj()};
 $('sel').onsubmit=ev=>{if(!confirm('Réunir ces '+choisies().length+' documents en un seul, page après page ?'))ev.preventDefault()};
-addEventListener('pageshow',maj);maj()})();</script>"""
+addEventListener('pageshow',maj);maj();
+// L'aperçu : à côté du tableau sur ordinateur, par-dessus sur téléphone.
+const large=matchMedia('(min-width:1000px)'),lignes=[...document.querySelectorAll('tbody tr')],cote=$('apercu');let vu=null,attente;
+const garder=v=>{try{v?sessionStorage.setItem('apercu',v):sessionStorage.removeItem('apercu')}catch(x){}};
+function voir(tr){if(!tr)return;vu?.classList.remove('vu');vu=tr;tr.classList.add('vu');cote.hidden=false;garder(tr.dataset.id);tr.scrollIntoView({block:'nearest'});
+ const i=lignes.indexOf(tr),n=+tr.dataset.pages;$('avant').disabled=!i;$('apres').disabled=i===lignes.length-1;$('ouvrir').href='/doc/'+tr.dataset.id;
+ $('quoi').textContent=tr.querySelector('.nom a').textContent+(n>1?' · '+n+' pages':'');
+ // Flèche gardée enfoncée : seule la dernière ligne charge ses pages.
+ $('feuilles').replaceChildren();clearTimeout(attente);attente=setTimeout(()=>{cote.classList.remove('grand');cote.scrollTo(0,0);
+  $('feuilles').replaceChildren(...Array.from({length:n},(_,k)=>{const im=new Image();im.loading='lazy';im.alt='Page '+(k+1);im.src='/page/'+tr.dataset.id+'/'+(k+1);return im}))},90)}
+function fermer(){clearTimeout(attente);cote.hidden=true;$('feuilles').replaceChildren();vu?.classList.remove('vu');vu=null;garder()}
+const bouger=d=>voir(lignes[lignes.indexOf(vu)+d]);
+$('avant').onclick=()=>bouger(-1);$('apres').onclick=()=>bouger(1);$('fermer').onclick=fermer;
+$('sel').onclick=ev=>{const tr=ev.target.closest('tbody tr');if(!tr||ev.target.closest('.choix,.tag')||ev.metaKey||ev.ctrlKey||ev.shiftKey||String(getSelection()))return;
+ if(ev.target.closest('a')){if(!large.matches)return;ev.preventDefault()}tr===vu?fermer():voir(tr)};
+$('feuilles').onclick=ev=>{const im=ev.target;if(im.tagName!=='IMG')return;const r=im.getBoundingClientRect(),x=(ev.clientX-r.left)/r.width,y=(ev.clientY-r.top)/r.height;
+ cote.classList.toggle('grand');const n=im.getBoundingClientRect(),c=cote.getBoundingClientRect();cote.scrollBy(n.left+x*n.width-c.left-c.width/2,n.top+y*n.height-c.top-c.height/2)};
+addEventListener('keydown',ev=>{if(!vu||ev.metaKey||ev.ctrlKey||ev.altKey||ev.target.matches('input:not([type=checkbox]),select,textarea'))return;
+ if(ev.key==='Escape')fermer();else if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){ev.preventDefault();bouger(ev.key==='ArrowDown'?1:-1)}});
+// Au retour de la fiche, l'aperçu est là où on l'avait laissé.
+let dernier;try{dernier=sessionStorage.getItem('apercu')}catch(x){}
+if(dernier&&large.matches)voir(lignes.find(tr=>tr.dataset.id===dernier))})();</script>"""
 POINT = "<span class=point role=img aria-label='À vérifier' title='À vérifier'></span>"
 FILTRES = ("q", "categorie", "membre", "annee", "verifier", "tag", "ids")
 
@@ -301,15 +329,16 @@ def accueil(b, q) -> bytes:
         gerer = f"""<details><summary class=doux>{ico('crayon')} Modifier ce tag</summary><div class=ligne><form method=post action=/tags/{t['id']}><input name=nom value="{e(t['nom'])}" maxlength=40 required aria-label="Nom du tag"><button title=Renommer aria-label=Renommer>{ico('coche')}</button></form>
 <form method=post action=/tags/{t['id']}/retirer onsubmit="return confirm('Supprimer ce tag ? Les documents restent.')"><button title="Supprimer le tag" aria-label="Supprimer le tag">{ico('corbeille')}</button></form></div></details>"""
 
+    nb_pages = dict(b.execute("SELECT d.id, coalesce(d.pages, (SELECT count(*) FROM photos p WHERE p.doc_id=d.id)) FROM documents d").fetchall())
     lignes = "".join(
-        f"<tr data-id={d['id']}><td class=choix><label><input type=checkbox class=coche name=id value={d['id']} autocomplete=off{' checked' if ids is not None else ''} aria-label='Sélectionner'></label></td>"
+        f"<tr data-id={d['id']} data-pages={nb_pages.get(d['id'], 1)}><td class=choix><label><input type=checkbox class=coche name=id value={d['id']} autocomplete=off{' checked' if ids is not None else ''} aria-label='Sélectionner'></label></td>"
         f"<td class=date>{'/'.join(reversed(d['date_doc'].split('-'))) if d['date_doc'] else ''}</td>"
         f"<td class=nom>{POINT if d['a_verifier'] else ''}"
         f"<a href='/doc/{d['id']}'>{e(d['emetteur'] or 'Émetteur inconnu')}</a> <span class=doux>{e(d['type'])}</span></td>"
         f"<td class=categorie>{e(d['categorie'])}</td><td class=pour>{e(d['membre'] or 'Foyer')}</td>"
         f"<td><div class=tags>{''.join(puce(t).replace('<a ', '<a data-tag=' + str(t['id']) + ' ', 1) for t in leurs_tags.get(d['id'], []))}</div></td>"
         f"<td class=note title='{e(d['notes'])}'>{e(d['notes'])}</td><td class=montant>{euros(d['montant'])}</td></tr>" for d in docs)
-    tableau = f"""<table><thead><tr><th class=choix><input type=checkbox id=tout autocomplete=off aria-label="Tout sélectionner"></th><th>Date</th><th>Document</th><th>Catégorie</th><th>Pour</th><th>Tags</th><th>Commentaire</th><th class=montant>Montant</th></tr></thead><tbody>{lignes}</tbody></table>""" if docs else "<p>Aucun document.</p>"
+    tableau = f"""<table><thead><tr><th class=choix><input type=checkbox id=tout autocomplete=off aria-label="Tout sélectionner"></th><th>Date</th><th>Document</th><th class=categorie>Catégorie</th><th>Pour</th><th>Tags</th><th class=note>Commentaire</th><th class=montant>Montant</th></tr></thead><tbody>{lignes}</tbody></table>""" if docs else "<p>Aucun document.</p>"
     membre = un("membre")
     caches = "".join(f"<input type=hidden name=tag value='{t}'>" for t in (["aucun"] if sans_tag else choisis)) + (f"<input type=hidden name=ids value='{un('ids')}'>" if ids is not None else "")
     return page("Zéro papier", f"""{dit}
@@ -321,7 +350,9 @@ def accueil(b, q) -> bytes:
 {f"<a class=tag href=/>{ico('croix')}Tout effacer</a>" if actuels else ""}<span class=doux>{len(docs)} document(s)</span></form>
 <div class="tags grands defile" style="margin-bottom:8px">{''.join(rangee)}</div>{gerer}
 {f"<p class=verif>{rates} photo(s) en échec : voir <code>./zp etat</code>.</p>" if rates else ""}
-<form method=post action=/fusionner id=sel>{tableau}</form>
+<div class=vue><form method=post action=/fusionner id=sel>{tableau}</form>
+<aside id=apercu aria-label="Aperçu du document" hidden><div class=tete><button type=button id=avant title="Document précédent (↑)" aria-label="Document précédent">{ico('haut')}</button><button type=button id=apres title="Document suivant (↓)" aria-label="Document suivant">{ico('bas')}</button>
+<div id=quoi role=status></div><a class=bouton id=ouvrir href=/>{ico('crayon')}Fiche</a><button type=button id=fermer title="Fermer (Échap)" aria-label="Fermer l'aperçu">{ico('croix')}</button></div><div id=feuilles></div></aside></div>
 <section id=selection aria-label="Documents sélectionnés" hidden><div><div class=ligne style="margin-top:0"><button type=button id=vider title="Tout décocher" aria-label="Tout décocher">{ico('croix')}</button><strong id=nombre></strong>
 <form id=nouveau><input name=nom maxlength=40 placeholder="Nouveau tag" aria-label="Nouveau tag" autocomplete=off size=12><button title="Créer et appliquer" aria-label="Créer et appliquer">{ico('plus')}</button></form>
 <button id=reunir form=sel title="Réunir en un seul document">{ico('reunir')}Réunir</button><span id=dit role=status class=doux></span></div>
@@ -505,8 +536,11 @@ class Serveur(BaseHTTPRequestHandler):
                         "img-src 'self' blob:; frame-ancestors 'self'; form-action 'self'"),
                        *([("Content-Disposition", "attachment; filename*=UTF-8''" + quote(nom))] if nom else [])):
             self.send_header(cle, v)
-        self.end_headers()
-        self.wfile.write(corps)
+        try:
+            self.end_headers()
+            self.wfile.write(corps)
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True       # page quittée avant la fin du chargement
 
     def _aller(self, ou: str, cookie: str | None = None):
         self.send_response(303)
